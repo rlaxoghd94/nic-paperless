@@ -68,7 +68,7 @@ deploy/
 ```bash
 cd /srv/paperless/compose/deploy
 [ -e .env ] || cp .env.example .env    # 기존 .env는 덮어쓰지 않음
-chmod 600 .env                          # 값 9개를 모두 채우고 PAPERLESS_HTTP_BIND=127.0.0.1로 시작
+chmod 600 .env                          # 값 8개를 모두 채움
 sudo ./scripts/init-dirs.sh             # *** 이 남아 있으면 여기서 멈춤
 docker compose pull
 docker compose up -d
@@ -76,10 +76,8 @@ docker compose ps                       # webserver가 healthy가 될 때까지 
 docker compose exec webserver createsuperuser
 ```
 
-관리자를 만든 뒤 `.env`의 `PAPERLESS_HTTP_BIND`를 `0.0.0.0`으로 바꾸고 `docker compose up -d`를 다시 실행합니다.
-
 - **관리자 생성 순서:** 첫 기동 때 webserver가 DB를 초기화합니다. `docker compose run`으로 두 번째 웹 컨테이너를 띄우면 초기화가 겹쳐 `duplicate key` 오류로 실패합니다. 반드시 `healthy` 확인 후 `exec`를 씁니다.
-- **첫 관리자 전에는 루프백만:** 빈 DB에서는 웹에 처음 접속한 사람이 관리자를 만들 수 있습니다. 그래서 관리자가 생길 때까지 `127.0.0.1`에만 엽니다.
+- **첫 관리자는 바로 만듭니다:** 웹 포트는 서버의 모든 인터페이스에 열립니다. 빈 DB에서는 웹에 처음 접속한 사람이 관리자를 만들 수 있으므로, 접근이 제한된 망 안에서 기동 직후 관리자를 만듭니다.
 - `PAPERLESS_URL`은 브라우저에 입력하는 주소와 정확히 같아야 합니다. 다르면 로그인 시 CSRF 오류가 납니다.
 - 버전을 올릴 때는 먼저 `./scripts/export.sh`를 실행하고, 릴리스 노트를 확인한 뒤 `.env`의 `PAPERLESS_VERSION`을 바꿉니다.
 

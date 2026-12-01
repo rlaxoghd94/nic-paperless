@@ -65,8 +65,8 @@ services:
       tika:
         condition: service_healthy
     ports:
-      # PAPERLESS_HTTP_BIND=127.0.0.1 until the first admin exists (README).
-      - "${PAPERLESS_HTTP_BIND:?set PAPERLESS_HTTP_BIND in .env}:${PAPERLESS_HTTP_PORT:?set PAPERLESS_HTTP_PORT in .env}:8000"
+      # Published on all interfaces; access is limited by the network around the host.
+      - "${PAPERLESS_HTTP_PORT:?set PAPERLESS_HTTP_PORT in .env}:8000"
     volumes:
       - ${PAPERLESS_DATA_ROOT:?set PAPERLESS_DATA_ROOT in .env}/data:/usr/src/paperless/data
       - ${PAPERLESS_DATA_ROOT:?set PAPERLESS_DATA_ROOT in .env}/media:/usr/src/paperless/media
