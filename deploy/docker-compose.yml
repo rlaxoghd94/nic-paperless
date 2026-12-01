@@ -1,0 +1,121 @@
+# paperless-ngx: webserver + PostgreSQL + Valkey(broker) + Tika + Gotenberg
+#
+# Based on the upstream template docker/compose/docker-compose.postgres-tika.yml
+# (paperless-ngx main branch, checked 2026-12-01). See README for first deploy.
+#
+# All persistent state lives under ${PAPERLESS_DATA_ROOT} as bind mounts,
+# so it survives `docker compose down` and container/image upgrades.
+# Never run `docker compose down -v` without an export first.
+
+name: paperless
+
+networks:
+  # Only the webserver joins `default`, which publishes the port and has
+  # outbound access. Everything else sits on an internal network with no
+  # route out, so Tika/Gotenberg/LibreOffice cannot fetch external or LAN
+  # URLs embedded in documents, and db/broker are never reachable from outside.
+  default:
+  backend:
+    internal: true
+
+services:
+  broker:
+    # Valkey is the Redis-compatible broker the upstream template now ships.
+    image: docker.io/valkey/valkey:9-alpine
+    restart: unless-stopped
+    networks: [backend]
+    volumes:
+      - ${PAPERLESS_DATA_ROOT:?set PAPERLESS_DATA_ROOT in .env}/redisdata:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  db:
+    image: docker.io/library/postgres:18
+    restart: unless-stopped
+    networks: [backend]
+    volumes:
+      # PostgreSQL 18 images keep data under /var/lib/postgresql/18/docker,
+      # so the mount point is the parent directory (matches upstream).
+      - ${PAPERLESS_DATA_ROOT:?set PAPERLESS_DATA_ROOT in .env}/pgdata:/var/lib/postgresql
+    environment:
+      POSTGRES_DB: paperless
+      POSTGRES_USER: paperless
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "paperless", "-d", "paperless"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  webserver:
+    # Pin to a checked release; see README before bumping.
+    image: ghcr.io/paperless-ngx/paperless-ngx:${PAPERLESS_VERSION:?set PAPERLESS_VERSION in .env}
+    restart: unless-stopped
+    networks: [default, backend]
+    depends_on:
+      db:
+        condition: service_healthy
+      broker:
+        condition: service_healthy
+      gotenberg:
+        condition: service_healthy
+      tika:
+        condition: service_healthy
+    ports:
+      # PAPERLESS_HTTP_BIND=127.0.0.1 until the first admin exists (README).
+      - "${PAPERLESS_HTTP_BIND:?set PAPERLESS_HTTP_BIND in .env}:${PAPERLESS_HTTP_PORT:?set PAPERLESS_HTTP_PORT in .env}:8000"
+    volumes:
+      - ${PAPERLESS_DATA_ROOT:?set PAPERLESS_DATA_ROOT in .env}/data:/usr/src/paperless/data
+      - ${PAPERLESS_DATA_ROOT:?set PAPERLESS_DATA_ROOT in .env}/media:/usr/src/paperless/media
+      - ${PAPERLESS_DATA_ROOT:?set PAPERLESS_DATA_ROOT in .env}/export:/usr/src/paperless/export
+      - ${PAPERLESS_DATA_ROOT:?set PAPERLESS_DATA_ROOT in .env}/consume:/usr/src/paperless/consume
+    # Non-secret app settings (committed).
+    env_file:
+      - paperless/paperless.env
+    # Wiring and per-host values (from .env, not committed).
+    environment:
+      PAPERLESS_REDIS: redis://broker:6379
+      PAPERLESS_DBENGINE: postgresql
+      PAPERLESS_DBHOST: db
+      PAPERLESS_DBNAME: paperless
+      PAPERLESS_DBUSER: paperless
+      PAPERLESS_DBPASS: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      PAPERLESS_SECRET_KEY: ${PAPERLESS_SECRET_KEY:?set PAPERLESS_SECRET_KEY in .env}
+      PAPERLESS_URL: ${PAPERLESS_URL:?set PAPERLESS_URL in .env}
+      USERMAP_UID: ${USERMAP_UID:?set USERMAP_UID in .env}
+      USERMAP_GID: ${USERMAP_GID:?set USERMAP_GID in .env}
+      PAPERLESS_TIKA_ENABLED: 1
+      PAPERLESS_TIKA_ENDPOINT: http://tika:9998
+      PAPERLESS_TIKA_GOTENBERG_ENDPOINT: http://gotenberg:3000
+
+  gotenberg:
+    image: docker.io/gotenberg/gotenberg:8.38
+    restart: unless-stopped
+    networks: [backend]
+    # Chromium converts .eml files; block JavaScript and any external
+    # content (tracking pixels etc.), allowing only local temp files.
+    # LibreOffice has no such switch; the internal network covers it.
+    command:
+      - "gotenberg"
+      - "--chromium-disable-javascript=true"
+      - "--chromium-allow-list=^file:///tmp/.*"
+    healthcheck:
+      test: ["CMD", "curl", "--silent", "--fail", "http://localhost:3000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  tika:
+    image: docker.io/apache/tika:3.3.1.0
+    restart: unless-stopped
+    networks: [backend]
+    healthcheck:
+      # The image has no curl/wget; use bash's /dev/tcp.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9998 && printf 'GET /tika HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q Tika <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
