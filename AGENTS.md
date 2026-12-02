@@ -10,7 +10,7 @@ paperless-ngx를 Docker Compose로 운영하기 위한 구성 저장소입니다
 ## 데이터 보호
 
 - 문서 원본은 되살릴 수 없습니다. `/srv/paperless/media`, `/srv/paperless/pgdata`를 지우거나 덮어쓰는 명령, `docker compose down -v`, `docker volume prune`, `docker system prune --volumes`는 사용자 승인 없이 실행하지 않습니다.
-- 이미지 업그레이드·DB 이전 전에는 `document_exporter`를 먼저 실행하고, 결과 위치를 보고합니다.
+- 이미지 업그레이드·DB 이전 전에는 서버(VM) 백업이 최신인지 확인합니다. 확인할 수 없으면 사용자에게 먼저 백업을 요청합니다.
 - 이미지는 `latest`가 아니라 확인한 버전 태그로 고정합니다. 버전을 올릴 때는 공식 릴리스 노트의 호환성 변경을 확인합니다.
 
 ## 비밀 자료

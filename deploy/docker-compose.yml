@@ -5,7 +5,7 @@
 #
 # All persistent state lives under ${PAPERLESS_DATA_ROOT} as bind mounts,
 # so it survives `docker compose down` and container/image upgrades.
-# Never run `docker compose down -v` without an export first.
+# Backups are taken at the VM level; see README.
 
 name: paperless
 

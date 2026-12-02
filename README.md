@@ -9,7 +9,7 @@
 | 항목 | 값 |
 | --- | --- |
 | OS | Ubuntu Server 24.04 LTS |
-| 자원 | vCPU 2–4, RAM 4 GB, OS 디스크 32 GB + 데이터 디스크 100 GB |
+| 자원 | vCPU 2, RAM 8 GB, 디스크 1개 100 GB (OS와 데이터 공용) |
 | 포트 | 컨테이너 `8000` → 호스트 `80` (`PAPERLESS_HTTP_PORT`) |
 | 컨테이너 | paperless-ngx `3.5.1`, PostgreSQL `18`, Valkey `9-alpine`(Redis 호환 broker), Tika `3.3.1.0`, Gotenberg `8.38` |
 | OCR | `kor+eng` |
@@ -28,7 +28,7 @@ deploy/
 └─ scripts/
    ├─ lib.sh               # .env를 실행하지 않고 값만 읽는 공용 함수, 필수 키 검사
    ├─ init-dirs.sh         # .env 검사 + 데이터 디렉터리 생성·소유권·권한 (root)
-   └─ export.sh            # document_exporter zip 생성, 최근 7개 보관 (cron)
+   └─ export.sh            # 외장 하드로 옮길 document_exporter zip 생성, 최근 7개만 남김
 ```
 
 - 설정은 두 곳에 나눕니다. 서버마다 다르거나 비밀인 값은 `deploy/.env`, 모든 서버에 같은 앱 설정은 `deploy/paperless/paperless.env`입니다.
@@ -79,7 +79,7 @@ docker compose exec webserver createsuperuser
 - **관리자 생성 순서:** 첫 기동 때 webserver가 DB를 초기화합니다. `docker compose run`으로 두 번째 웹 컨테이너를 띄우면 초기화가 겹쳐 `duplicate key` 오류로 실패합니다. 반드시 `healthy` 확인 후 `exec`를 씁니다.
 - **첫 관리자는 바로 만듭니다:** 웹 포트는 서버의 모든 인터페이스에 열립니다. 빈 DB에서는 웹에 처음 접속한 사람이 관리자를 만들 수 있으므로, 접근이 제한된 망 안에서 기동 직후 관리자를 만듭니다.
 - `PAPERLESS_URL`은 브라우저에 입력하는 주소와 정확히 같아야 합니다. 다르면 로그인 시 CSRF 오류가 납니다.
-- 버전을 올릴 때는 먼저 `./scripts/export.sh`를 실행하고, 릴리스 노트를 확인한 뒤 `.env`의 `PAPERLESS_VERSION`을 바꿉니다.
+- 버전을 올릴 때는 서버(VM) 백업이 최신인지 확인하고, 릴리스 노트를 읽은 뒤 `.env`의 `PAPERLESS_VERSION`을 바꿉니다.
 
 ## 한국어 OCR
 
@@ -87,7 +87,17 @@ docker compose exec webserver createsuperuser
 
 ## 백업
 
-1. 매일 `scripts/export.sh` → `export/paperless-export-<날짜>.zip` (`KEEP` 기본 7, 최소 1). 운영 사용자의 crontab에 등록하고 로그는 그 사용자가 쓸 수 있는 곳(예: `$HOME/paperless-export.log`)에 남깁니다. 예시는 스크립트 머리말에 있습니다.
-2. 서버(VM) 단위 백업은 별도로 합니다.
+서버(VM) 단위 백업으로 합니다. 하이퍼바이저의 정기 백업에 이 VM을 포함하고, 일관된 스냅샷을 위해 게스트 에이전트(`qemu-guest-agent`)를 켭니다. 복원 시험을 마치기 전에는 백업이 갖춰진 것으로 보지 않습니다.
 
-복원 시험을 마치기 전에는 백업이 갖춰진 것으로 보지 않습니다.
+## 외장 하드로 주고받기 (`export.sh`)
+
+서버 밖으로 문서를 옮기거나 다른 서버로 가져갈 때 쓰는 도구입니다. 백업 용도가 아니라서 정기 실행하지 않습니다.
+
+```bash
+cd /srv/paperless/compose/deploy
+./scripts/export.sh        # → export/paperless-export-<날짜>.zip
+```
+
+- zip 안에 원본 문서와 메타데이터(JSON)가 들어 있어, paperless 없이도 압축만 풀면 원본을 볼 수 있습니다. 외장 하드가 exFAT·NTFS여도 zip 하나로 옮기므로 권한·파일명 문제가 없습니다.
+- 실행할 때마다 `export/`에는 최근 `KEEP`개(기본 7, 최소 1)만 남깁니다.
+- 받는 쪽에서는 그 서버의 `export/`에 파일을 두고 `document_importer`로 가져옵니다. 가져오기는 빈 인스턴스를 기준으로 합니다(공식 문서의 exporter·importer 절 참고).

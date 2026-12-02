@@ -1,10 +1,8 @@
 #!/usr/bin/env bash
 # Run document_exporter into ${PAPERLESS_DATA_ROOT}/export as a dated zip
-# and keep the newest KEEP zips (default 7, minimum 1).
+# for moving documents to an external drive or another server, and keep
+# the newest KEEP zips (default 7, minimum 1). Not a backup: run it by hand.
 # Run as the USERMAP_UID user (it owns export/ and must be in the docker group).
-#
-# Daily cron (crontab -e as that user; the log goes to a file it can write):
-#   0 3 * * * /srv/paperless/compose/deploy/scripts/export.sh >> "$HOME/paperless-export.log" 2>&1
 set -euo pipefail
 
 # shellcheck source=lib.sh

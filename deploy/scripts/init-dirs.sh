@@ -6,7 +6,7 @@
 # Layout and modes:
 #   PAPERLESS_DATA_ROOT   root:USERMAP_GID 0750  (no access for other local users)
 #   data media consume export
-#                         USERMAP_UID:GID  0700  (documents and backups stay private
+#                         USERMAP_UID:GID  0700  (documents and export zips stay private
 #                                                 even though files inside are 0644)
 #   pgdata redisdata      created empty; postgres/valkey set their own owner and mode
 set -euo pipefail
